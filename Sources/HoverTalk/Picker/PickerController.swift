@@ -127,7 +127,26 @@ final class PickerController {
         }
     }
 
+    /// Watches for Esc while the outline is frozen. A global monitor only observes the key, so
+    /// the screenshot tool that caused the freeze still gets its own Esc (cancelling its crosshair).
+    private var escapeMonitor: Any?
+
+    private func watchEscapeWhileFrozen(_ frozen: Bool) {
+        if !frozen {
+            if let escapeMonitor { NSEvent.removeMonitor(escapeMonitor) }
+            escapeMonitor = nil
+            return
+        }
+        guard escapeMonitor == nil else { return }
+        escapeMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard event.keyCode == 53 else { return }
+            // Delivered on the main thread, which `MainActor.assumeIsolated` checks.
+            MainActor.assumeIsolated { self?.send(.escape) }
+        }
+    }
+
     private func scheduleUnfreezeIfFrozen() {
+        watchEscapeWhileFrozen(state.phase == .frozen)
         guard state.phase == .frozen else {
             unfreezeTimer?.invalidate()
             unfreezeTimer = nil

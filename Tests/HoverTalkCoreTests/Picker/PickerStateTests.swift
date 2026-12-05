@@ -26,6 +26,30 @@ struct PickerStateTests {
         #expect(state.phase == .idle)
     }
 
+    // MARK: Frozen after a system shortcut
+
+    @Test("After a screenshot chord the outline stays, and Esc, the hotkey or a cancel hides it")
+    func frozenEndsWithEscape() {
+        for ending in [PickerEvent.escape, .hotkey, .cancel] {
+            var state = picking(hover: paragraph)
+            #expect(state.handle(.systemShortcut) == [.stopCapture])
+            #expect(state.phase == .frozen)
+
+            #expect(state.handle(ending) == [.hideOverlay], "\(ending)")
+            #expect(state.phase == .idle)
+        }
+    }
+
+    @Test("While frozen, clicks and hover changes still do nothing")
+    func frozenIgnoresTheRest() {
+        var state = picking(hover: paragraph)
+        _ = state.handle(.systemShortcut)
+
+        #expect(state.handle(.click) == [])
+        #expect(state.handle(.hoverChanged(other)) == [])
+        #expect(state.phase == .frozen)
+    }
+
     // MARK: Starting
 
     @Test("A new picker is idle")

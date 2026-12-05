@@ -106,7 +106,7 @@ public struct PickerState: Sendable {
         /// A drag goes on; `selection` is the readable text selected so far.
         case selecting(selection: HoverTarget?)
         /// After a system shortcut: input capture stopped so the shortcut (such as a screenshot's
-        /// crosshair click) works, while the outline stays on screen to be captured. The hotkey
+        /// crosshair click) works, while the outline stays on screen to be captured. Esc, the hotkey
         /// or a cancel (the app sends one after a timeout) hides it.
         case frozen
     }
@@ -140,7 +140,7 @@ public struct PickerState: Sendable {
             return [.startCapture, .showOverlay]
         case (.idle, _):
             return []
-        case (.frozen, .hotkey), (.frozen, .cancel):
+        case (.frozen, .hotkey), (.frozen, .cancel), (.frozen, .escape):
             phase = .idle
             return [.hideOverlay]
         case (.frozen, _):
