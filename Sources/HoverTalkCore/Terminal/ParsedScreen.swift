@@ -37,20 +37,23 @@ public struct ParsedScreen: Sendable {
     ///
     /// `statusBar` is the edge of a tmux status bar known from outside the text (see
     /// `PaneLayout.classify(_:statusBar:)`).
-    public init(lines: [String], frame: CGRect, registry: TUIProfileRegistry = .standard, statusBar: StatusEdge? = nil) {
-        self.init(lines: lines, frame: frame, statusBar: statusBar) { registry.profile(for: $0) }
+    ///
+    /// `columns` is the screen's true width when the rows are not all padded to it (see
+    /// `TerminalGrid.init(lines:columns:)`).
+    public init(lines: [String], frame: CGRect, registry: TUIProfileRegistry = .standard, statusBar: StatusEdge? = nil, columns: Int? = nil) {
+        self.init(lines: lines, frame: frame, statusBar: statusBar, columns: columns) { registry.profile(for: $0) }
     }
 
     /// Reads every `.program` pane with `profile`.
-    public init(lines: [String], frame: CGRect, profile: any TUIProfile, statusBar: StatusEdge? = nil) {
-        self.init(lines: lines, frame: frame, statusBar: statusBar) { _ in profile }
+    public init(lines: [String], frame: CGRect, profile: any TUIProfile, statusBar: StatusEdge? = nil, columns: Int? = nil) {
+        self.init(lines: lines, frame: frame, statusBar: statusBar, columns: columns) { _ in profile }
     }
 
-    private init(lines: [String], frame: CGRect, statusBar: StatusEdge?, profileForPane: ([String]) -> any TUIProfile) {
-        let grid = TerminalGrid(lines: lines)
+    private init(lines: [String], frame: CGRect, statusBar: StatusEdge?, columns: Int?, profileForPane: ([String]) -> any TUIProfile) {
+        let grid = columns.map { TerminalGrid(lines: lines, columns: $0) } ?? TerminalGrid(lines: lines)
         self.grid = grid
         geometry = TerminalGeometry(frame: frame, rows: grid.rowCount, columns: grid.columns)
-        panes = PaneLayout.classify(grid, statusBar: statusBar).map { classified in
+        panes = PaneLayout.classify(grid, statusBar: statusBar, tolerance: statusBar != nil || columns != nil).map { classified in
             guard classified.kind == .program else {
                 return ParsedPane(pane: classified.pane, kind: classified.kind, profile: nil, readRows: [])
             }

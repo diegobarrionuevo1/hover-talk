@@ -10,9 +10,9 @@ public struct ScreenBlockCache: Sendable {
     }
 
     public let registry: TUIProfileRegistry
-    /// The tmux status bar edge for a screen of `columns` × `rows` cells, asked once per parse;
-    /// `nil` when unknown (see `TmuxClients`).
-    public let statusBar: @Sendable (_ columns: Int, _ rows: Int) -> StatusEdge?
+    /// What tmux says about a screen of `rows` rows, asked once per parse and only when the
+    /// rows are not padded to the screen width; `nil` when unknown (see `TmuxClients`).
+    public let tmuxScreen: @Sendable (_ rows: Int) -> TmuxScreen?
     /// How many times a screen was parsed; for tests and diagnostics.
     public private(set) var parseCount = 0
     private var key: Key?
@@ -20,10 +20,10 @@ public struct ScreenBlockCache: Sendable {
 
     public init(
         registry: TUIProfileRegistry = .standard,
-        statusBar: @escaping @Sendable (_ columns: Int, _ rows: Int) -> StatusEdge? = { _, _ in nil }
+        tmuxScreen: @escaping @Sendable (_ rows: Int) -> TmuxScreen? = { _ in nil }
     ) {
         self.registry = registry
-        self.statusBar = statusBar
+        self.tmuxScreen = tmuxScreen
     }
 
     /// The parsed screen for a terminal text area's `AXValue`, split into rows by
@@ -32,10 +32,22 @@ public struct ScreenBlockCache: Sendable {
         let key = Key(value: value, frame: frame)
         if key == self.key, let parsed { return parsed }
         let lines = AXScreenRows.split(value)
-        let size = TerminalGrid(lines: lines)
+        // Padded rows give the width themselves, so tmux only adds its status bar, and only for
+        // a client of exactly that size. Otherwise the widest row says nothing (rows end at
+        // their last character, one may be joined with the next), so tmux's width is used, if
+        // at most a few rows are longer than it: more means another window.
+        var tmux: (columns: Int?, statusBar: StatusEdge?)?
+        if let found = tmuxScreen(lines.count) {
+            if let padded = AXScreenRows.paddedWidth(of: lines) {
+                if found.columns == padded { tmux = (nil, found.statusBar) }
+            } else {
+                let tooLong = lines.filter { TerminalGrid(lines: [$0]).columns > found.columns }.count
+                if tooLong <= max(2, lines.count / 10) { tmux = (found.columns, found.statusBar) }
+            }
+        }
         let screen = ParsedScreen(
             lines: lines, frame: frame, registry: registry,
-            statusBar: statusBar(size.columns, size.rowCount)
+            statusBar: tmux?.statusBar, columns: tmux?.columns
         )
         self.key = key
         parsed = screen

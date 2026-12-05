@@ -26,7 +26,7 @@ actor TerminalHoverResolver {
 
     private var cache = {
         let tmux = TmuxStatusProbe()
-        return ScreenBlockCache(statusBar: { tmux.statusBar(columns: $0, rows: $1) })
+        return ScreenBlockCache(tmuxScreen: { tmux.screen(rows: $0) })
     }()
     private let blockReader = AXBlockReader()
     /// The last accessibility snapshot, reused while the pointer stays over the same area for

@@ -67,45 +67,50 @@ public enum PaneLayout {
     /// since a window without splits has no divider to give the bar away; the rest is then
     /// split without peeling further rows. Only a caller that knows tmux draws a bar there
     /// (see `TmuxClients`) passes it.
-    public static func classify(_ grid: TerminalGrid, statusBar: StatusEdge? = nil) -> [ClassifiedPane] {
+    ///
+    /// With `tolerance`, for a screen known to be tmux's, a divider may have a few rows or
+    /// columns that are blank or another border glyph (up to a tenth, at least one, and the
+    /// glyph or blank only: text is never a gap): Ghostty's text of a tmux screen can lose a
+    /// divider cell on a row it joined with the next one.
+    public static func classify(_ grid: TerminalGrid, statusBar: StatusEdge? = nil, tolerance: Bool = false) -> [ClassifiedPane] {
         guard grid.rowCount > 0, grid.columns > 0 else { return [] }
         let last = grid.rowCount - 1
         let columns = 0...(grid.columns - 1)
         guard let statusBar, grid.rowCount >= 2 else {
-            return split(Pane(rows: 0...last, columns: columns), in: grid, allowPeel: true)
+            return split(Pane(rows: 0...last, columns: columns), in: grid, allowPeel: true, tolerance: tolerance)
         }
         switch statusBar {
         case .top:
             return [ClassifiedPane(pane: Pane(rows: 0...0, columns: columns), kind: .tmuxStatus)]
-                + split(Pane(rows: 1...last, columns: columns), in: grid, allowPeel: false)
+                + split(Pane(rows: 1...last, columns: columns), in: grid, allowPeel: false, tolerance: tolerance)
         case .bottom:
-            return split(Pane(rows: 0...(last - 1), columns: columns), in: grid, allowPeel: false)
+            return split(Pane(rows: 0...(last - 1), columns: columns), in: grid, allowPeel: false, tolerance: tolerance)
                 + [ClassifiedPane(pane: Pane(rows: last...last, columns: columns), kind: .tmuxStatus)]
         }
     }
 
-    private static func split(_ rect: Pane, in grid: TerminalGrid, allowPeel: Bool) -> [ClassifiedPane] {
+    private static func split(_ rect: Pane, in grid: TerminalGrid, allowPeel: Bool, tolerance: Bool) -> [ClassifiedPane] {
         let (top, bottom) = (rect.rows.lowerBound, rect.rows.upperBound)
         let (left, right) = (rect.columns.lowerBound, rect.columns.upperBound)
 
         if rect.rows.count >= 2, let column = rect.columns.first(where: { column in
-            rect.rows.allSatisfy { verticalDividers.contains(grid.character(row: $0, column: column) ?? " ") }
+            isDivider(cells: rect.rows.map { grid.character(row: $0, column: column) ?? " " }, glyphs: verticalDividers, tolerance: tolerance)
         }) {
-            return split(rows: top, bottom, columns: left, column - 1, in: grid)
-                + split(rows: top, bottom, columns: column + 1, right, in: grid)
+            return split(rows: top, bottom, columns: left, column - 1, in: grid, tolerance: tolerance)
+                + split(rows: top, bottom, columns: column + 1, right, in: grid, tolerance: tolerance)
         }
         if rect.columns.count >= 2, let row = rect.rows.first(where: { row in
-            rect.columns.allSatisfy { horizontalDividers.contains(grid.character(row: row, column: $0) ?? " ") }
+            isDivider(cells: rect.columns.map { grid.character(row: row, column: $0) ?? " " }, glyphs: horizontalDividers, tolerance: tolerance)
         }) {
-            return split(rows: top, row - 1, columns: left, right, in: grid)
-                + split(rows: row + 1, bottom, columns: left, right, in: grid)
+            return split(rows: top, row - 1, columns: left, right, in: grid, tolerance: tolerance)
+                + split(rows: row + 1, bottom, columns: left, right, in: grid, tolerance: tolerance)
         }
         // A one-row rest never yields more than one pane, so peeling needs at least three rows.
         if allowPeel, rect.rows.count >= 3 {
-            let belowTop = split(Pane(rows: (top + 1)...bottom, columns: rect.columns), in: grid, allowPeel: false)
+            let belowTop = split(Pane(rows: (top + 1)...bottom, columns: rect.columns), in: grid, allowPeel: false, tolerance: tolerance)
             if belowTop.count > 1 { return [peeled(row: top, of: rect, in: grid)] + belowTop }
 
-            let aboveBottom = split(Pane(rows: top...(bottom - 1), columns: rect.columns), in: grid, allowPeel: false)
+            let aboveBottom = split(Pane(rows: top...(bottom - 1), columns: rect.columns), in: grid, allowPeel: false, tolerance: tolerance)
             if aboveBottom.count > 1 { return aboveBottom + [peeled(row: bottom, of: rect, in: grid)] }
         }
         return [ClassifiedPane(pane: rect, kind: .program)]
@@ -118,8 +123,17 @@ public enum PaneLayout {
 
     /// Splits the rectangle between the given bounds, or returns nothing when it is empty
     /// (a divider on the edge of its parent).
-    private static func split(rows top: Int, _ bottom: Int, columns left: Int, _ right: Int, in grid: TerminalGrid) -> [ClassifiedPane] {
+    private static func split(rows top: Int, _ bottom: Int, columns left: Int, _ right: Int, in grid: TerminalGrid, tolerance: Bool) -> [ClassifiedPane] {
         guard top <= bottom, left <= right else { return [] }
-        return split(Pane(rows: top...bottom, columns: left...right), in: grid, allowPeel: true)
+        return split(Pane(rows: top...bottom, columns: left...right), in: grid, allowPeel: true, tolerance: tolerance)
+    }
+
+    /// Whether the cells along a row or column are a divider: every one a divider glyph, or with
+    /// `tolerance` all but a tenth of them (at least one), the others blank or any border glyph.
+    private static func isDivider(cells: [Character], glyphs: Set<Character>, tolerance: Bool) -> Bool {
+        let missing = cells.filter { !glyphs.contains($0) }
+        if missing.isEmpty { return true }
+        guard tolerance, missing.count <= max(1, cells.count / 10), missing.count < cells.count else { return false }
+        return missing.allSatisfy { $0.isWhitespace || verticalDividers.contains($0) || horizontalDividers.contains($0) }
     }
 }

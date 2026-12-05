@@ -161,4 +161,33 @@ struct PaneLayoutTests {
 
         #expect(PaneLayout.detect(grid) == [Pane(rows: 0...30, columns: 0...63)])
     }
+
+    // MARK: Tolerance (screens known to be tmux)
+
+    private func tolerant(_ lines: [String]) -> [Pane] {
+        PaneLayout.classify(TerminalGrid(lines: lines), statusBar: nil, tolerance: true).map(\.pane)
+    }
+
+    /// Ten rows with the divider at column 3; row 4 is `blank`.
+    private func tenRows(row4: String) -> [String] {
+        (0..<10).map { $0 == 4 ? row4 : "aaa│bbb" }
+    }
+
+    @Test("A divider that is blank or a border glyph on a few rows still splits, when tolerance is on")
+    func toleratesBrokenDividerRows() {
+        let blank = tenRows(row4: "aaa bbb")
+        let border = tenRows(row4: "aaa─bbb")
+
+        #expect(tolerant(blank) == [Pane(rows: 0...9, columns: 0...2), Pane(rows: 0...9, columns: 4...6)])
+        #expect(tolerant(border) == [Pane(rows: 0...9, columns: 0...2), Pane(rows: 0...9, columns: 4...6)])
+        #expect(PaneLayout.detect(TerminalGrid(lines: blank)) == [Pane(rows: 0...9, columns: 0...6)])
+    }
+
+    @Test("Text in the divider column is not a broken divider, and too many broken rows are not tolerated")
+    func doesNotToleratePlainText() {
+        #expect(tolerant(tenRows(row4: "aaaXbbb")) == [Pane(rows: 0...9, columns: 0...6)])
+        let broken = (0..<10).map { $0 < 3 ? "aaa bbb" : "aaa│bbb" }
+
+        #expect(tolerant(broken) == [Pane(rows: 0...9, columns: 0...6)])
+    }
 }

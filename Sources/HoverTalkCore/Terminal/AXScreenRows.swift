@@ -12,15 +12,21 @@ public enum AXScreenRows {
     /// `tmux capture-pane`, every line is one row.
     public static func split(_ value: String) -> [String] {
         let lines = value.components(separatedBy: "\n")
+        guard let width = paddedWidth(of: lines) else { return lines }
         let widths = lines.map(cellCount)
-        let nonEmpty = widths.filter { $0 > 0 }
-        let counts = Dictionary(grouping: nonEmpty, by: { $0 }).mapValues(\.count)
-        guard let mode = counts.max(by: { $0.value < $1.value }), mode.value * 2 > nonEmpty.count else { return lines }
-
-        let width = mode.key
         return zip(lines, widths).flatMap { line, lineWidth in
             lineWidth > width && lineWidth.isMultiple(of: width) ? rows(of: line, width: width) : [line]
         }
+    }
+
+    /// The screen width when the rows are padded to it: the most common non-zero row width, if
+    /// more than half of the non-empty rows have it. `nil` for rows that end at their last
+    /// character, as Ghostty reports rows that tmux erased instead of painting with spaces.
+    public static func paddedWidth(of lines: [String]) -> Int? {
+        let nonEmpty = lines.map(cellCount).filter { $0 > 0 }
+        let counts = Dictionary(grouping: nonEmpty, by: { $0 }).mapValues(\.count)
+        guard let best = counts.sorted(by: { $0.value > $1.value }).first, best.value * 2 > nonEmpty.count else { return nil }
+        return best.0
     }
 
     private static func cellCount(_ line: String) -> Int {

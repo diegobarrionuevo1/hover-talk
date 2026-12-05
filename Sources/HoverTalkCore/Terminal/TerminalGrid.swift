@@ -14,15 +14,34 @@ public struct TerminalGrid: Equatable, Sendable {
         let isContinuation: Bool
     }
 
+    /// The grid of `lines` with exactly `columns` cells per row: longer rows are cut (a wide
+    /// Character that does not fit is dropped, leaving a blank cell) and shorter ones padded.
+    /// For a screen whose true width is known from elsewhere, such as tmux's client width, when
+    /// the widest row is not it.
+    public init(lines: [String], columns: Int) {
+        self.init(lines: lines, fixedWidth: max(0, columns))
+    }
+
     public init(lines: [String]) {
+        self.init(lines: lines, fixedWidth: nil)
+    }
+
+    private init(lines: [String], fixedWidth: Int?) {
         var rows = lines.map { line in
             line.flatMap { character -> [Cell] in
                 let first = Cell(character: character, isContinuation: false)
                 return Self.cellWidth(of: character) == 2 ? [first, Cell(character: character, isContinuation: true)] : [first]
             }
         }
-        let width = rows.map(\.count).max() ?? 0
+        let width = fixedWidth ?? rows.map(\.count).max() ?? 0
         for index in rows.indices {
+            if rows[index].count > width {
+                rows[index].removeLast(rows[index].count - width)
+                // A wide Character cut in two leaves its first cell alone: blank it.
+                if let last = rows[index].last, !last.isContinuation, Self.cellWidth(of: last.character) == 2 {
+                    rows[index][rows[index].count - 1] = Cell(character: " ", isContinuation: false)
+                }
+            }
             rows[index] += Array(repeating: Cell(character: " ", isContinuation: false), count: width - rows[index].count)
         }
         cells = rows

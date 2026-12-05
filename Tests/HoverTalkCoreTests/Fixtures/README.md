@@ -40,6 +40,8 @@ Line count, line lengths, layout and glyphs are real; the words and numbers are 
 
 - `synthetic-gentle-shell-sidebar.json` is hand-written too: a full-width Gentle Shell under a tmux status row, with its right sidebar (sections behind `▾`), memory echo rows, the "Jump to latest message" pill, the editor frame and the footer. It is the layout of later Gentle Shell versions, which draw no `▎` gutters or `▔▔▔` rule in the conversation (the captured `ghostty-tmux-gentle-shell.json` is the earlier one). Neutral made-up text, `frame: null`. Replace it with a sanitized capture of a screen that shows the sidebar when one exists.
 
+- `ghostty-tmux-four-panes-unpadded.json` is a sanitized capture (2026-12-05) of Gentle Shell and bash in four tmux panes, two stacked on each side with their horizontal borders on different rows. Ghostty did not pad its rows: they end at their last character, two are joined with the next row (the widest is 284 cells on a 209-column screen), and two rows lost their divider cell. The widest row is no screen width there, so the tests give the width as tmux's client would (`209 43 on top`).
+
 ## Adding a fixture
 
 1. Set up the screen you need and run one of the commands above with a descriptive name (`<app>-<layout>-<content>.json`).

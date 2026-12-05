@@ -15,12 +15,11 @@ final class TmuxStatusProbe: @unchecked Sendable {
     private let lock = NSLock()
     private var last: (output: String, time: Date)?
 
-    /// The status bar edge for a screen of `columns` × `rows` cells, or `nil` when tmux is not
-    /// installed, not running, or has no attached client of that size.
-    func statusBar(columns: Int, rows: Int) -> StatusEdge? {
-        let cached = clients(maxAge: Self.lifetime)
-        if let edge = TmuxClients.statusBar(in: cached, columns: columns, rows: rows) { return edge }
-        return TmuxClients.statusBar(in: clients(maxAge: Self.retryInterval), columns: columns, rows: rows)
+    /// The width and status bar of the tmux client whose height is `rows`, or `nil` when tmux is
+    /// not installed, not running, or has no attached client of that height.
+    func screen(rows: Int) -> TmuxScreen? {
+        TmuxClients.screen(in: clients(maxAge: Self.lifetime), rows: rows)
+            ?? TmuxClients.screen(in: clients(maxAge: Self.retryInterval), rows: rows)
     }
 
     private func clients(maxAge: TimeInterval) -> String {
